@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Update Microsoft.Extensions and System.IO.Hashing to 11.0.1 while targeting .NET 10.
+- Check fixed A/B bucket assignments and run the packaged library in a .NET 10 consumer.
+
 ## [1.0.1] - 2026-09-11
 
 ### Changed

@@ -93,7 +93,8 @@ jobs:
       - name: Assert the exact set of packages
         run: |
           set -euo pipefail
-          actual=$(cd artifacts && ls *.nupkg | sed 's/\.[0-9].*//' | sort | tr '\n' ' ')
+          shopt -s nullglob
+          actual=$(cd artifacts && printf '%s\n' *.nupkg | sed 's/\.[0-9].*//' | sort | tr '\n' ' ')
           expected="Rulebook Rulebook.Abstractions "
           if [ "$actual" != "$expected" ]; then
             echo "::error::Unexpected package set."
@@ -101,4 +102,44 @@ jobs:
             echo "actual:   $actual"
             exit 1
           fi
-          test "$(ls artifacts/*.snupkg | wc -l)" -eq 2
+          symbols=(artifacts/*.snupkg)
+          test "${#symbols[@]}" -eq 2
+
+      - name: Test packed libraries in a .NET 10 application
+        shell: bash
+        run: |
+          set -euo pipefail
+          feed="$PWD/artifacts"
+          package=$(basename "$feed"/Rulebook.[0-9]*.nupkg)
+          version=${package#Rulebook.}
+          consumer=$(mktemp -d)
+          cp global.json "$consumer/"
+          cd "$consumer"
+          cat > Consumer.csproj <<'PROJECT'
+          <Project Sdk="Microsoft.NET.Sdk">
+            <PropertyGroup>
+              <TargetFramework>net10.0</TargetFramework>
+              <OutputType>Exe</OutputType>
+              <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+            </PropertyGroup>
+            <ItemGroup>
+              <FrameworkReference Include="Microsoft.AspNetCore.App" />
+              <PackageReference Include="Rulebook" Version="$(RulebookVersion)" />
+            </ItemGroup>
+          </Project>
+          PROJECT
+          cat > Program.cs <<'CS'
+          using Microsoft.Extensions.DependencyInjection;
+          using Rulebook;
+          using Rulebook.Extensions;
+
+          var services = new ServiceCollection();
+          services.AddLogging();
+          services.AddDecisions();
+          using var provider = services.BuildServiceProvider();
+          var assigner = provider.GetRequiredService<IBucketAssigner>();
+          return assigner.AssignBucket("exp-1", "user-123") == 77 ? 0 : 1;
+          CS
+          export RulebookVersion=${version%.nupkg}
+          dotnet restore --source "$feed" --source https://api.nuget.org/v3/index.json
+          dotnet run --no-restore --configuration Release

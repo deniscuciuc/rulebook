@@ -6,34 +6,22 @@ public class DeterministicBucketAssignerTests
 {
     private readonly DeterministicBucketAssigner _assigner = new();
 
-    [Fact]
-    public void AssignBucket_SameInputs_SameResult()
+    // Fixed assignments catch changes that would move existing users between variants.
+    [Theory]
+    [InlineData("exp-1", "user-123", 100, 77)]
+    [InlineData("exp-1", "user-456", 100, 92)]
+    [InlineData("exp-2", "user-123", 100, 45)]
+    [InlineData("ofertă", "ユーザー-42", 1000, 544)]
+    public void AssignBucket_PreservesExistingAssignments(
+        string experimentId, string subjectId, int totalBuckets, int expected)
     {
-        var bucket1 = _assigner.AssignBucket("exp-1", "user-123");
-        var bucket2 = _assigner.AssignBucket("exp-1", "user-123");
-
-        Assert.Equal(bucket1, bucket2);
+        Assert.Equal(expected, _assigner.AssignBucket(experimentId, subjectId, totalBuckets));
     }
 
     [Fact]
-    public void AssignBucket_DifferentUsers_MayDiffer()
+    public void AssignBucket_PreservesAssignmentsWithRentedBuffer()
     {
-        var bucket1 = _assigner.AssignBucket("exp-1", "user-123");
-        var bucket2 = _assigner.AssignBucket("exp-1", "user-456");
-
-        // Not guaranteed to differ, but validates the API works
-        Assert.InRange(bucket1, 0, 99);
-        Assert.InRange(bucket2, 0, 99);
-    }
-
-    [Fact]
-    public void AssignBucket_DifferentExperiments_MayDiffer()
-    {
-        var bucket1 = _assigner.AssignBucket("exp-1", "user-123");
-        var bucket2 = _assigner.AssignBucket("exp-2", "user-123");
-
-        Assert.InRange(bucket1, 0, 99);
-        Assert.InRange(bucket2, 0, 99);
+        Assert.Equal(42, _assigner.AssignBucket("long-id", new string('a', 128), 128));
     }
 
     [Fact]
